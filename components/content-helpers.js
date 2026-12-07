@@ -28,11 +28,37 @@ export const maxGuestsOf = (suites) => Math.max(1, ...suites.map((s) => guestRul
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
+const addDays = (d, n) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 86400000).toISOString().slice(0, 10);
+
+// A suite's price for one night: the price the team set for that date (admin Calendar → Prices),
+// else its usual price
+export const priceOn = (suite, d) => suite?.datePrices?.find((p) => p.date === d)?.price ?? suite?.price ?? 0;
+
+// The price of each night of [checkIn, checkOut) — same as the API's nightlyRates
+export function nightlyPrices(suite, checkIn, checkOut) {
+  const out = [];
+  if (!suite || !checkIn || !checkOut || checkOut <= checkIn) return out;
+  for (let d = checkIn; d < checkOut; d = addDays(d, 1)) out.push({ date: d, price: priceOn(suite, d) });
+  return out;
+}
+
+/**
+ * The nightly price for a stay: `price` (the average when nights differ), `varies` and each night.
+ * Without dates: the usual price.
+ */
+export function stayRate(suite, checkIn, checkOut) {
+  const nights = nightlyPrices(suite, checkIn, checkOut);
+  if (!nights.length) return { price: suite?.price ?? 0, varies: false, nights };
+  const total = nights.reduce((t, n) => t + n.price, 0);
+  return { price: round2(total / nights.length), total: round2(total), varies: new Set(nights.map((n) => n.price)).size > 1, nights };
+}
+
 /**
  * A suite's offer while it runs: % off or ₹ off per night on the base fee. `checkIn` (or today)
- * must be on or before discountUntil. Returns null when there's no offer.
+ * must be on or before discountUntil. Returns null when there's no offer. `base` is the nightly
+ * price the offer comes off (the stay's price for the dates chosen, else the usual price).
  */
-export function suiteOffer(suite, checkIn) {
+export function suiteOffer(suite, checkIn, base = suite?.price) {
   const value = Number(suite?.discountValue) || 0;
   if (!value || (suite.discountUntil && (checkIn || todayISO()) > suite.discountUntil)) return null;
   const flat = suite.discountType === "flat";
@@ -45,14 +71,18 @@ export function suiteOffer(suite, checkIn) {
     note: suite.discountLabel ? `${suite.discountLabel} · ${text}` : text,
     until: suite.discountUntil || "",
     // The nightly price after the offer
-    nightly: Math.max(0, round2(flat ? suite.price - value : suite.price * (1 - Math.min(value, 100) / 100))),
+    nightly: Math.max(0, round2(flat ? base - value : base * (1 - Math.min(value, 100) / 100))),
   };
 }
 
 // Same sums as the API (casasaga-adminpanel/backend/src/services/booking.service.js)
 export function priceStay(pricing, suite, nights, addons = [], guests = 2, checkIn) {
   const p = pricing || {};
-  const roomTotal = suite && nights > 0 ? round2(nights * suite.price) : 0;
+  // Each night at its own price (admin Calendar → Prices), else the usual price
+  const roomTotal =
+    suite && nights > 0
+      ? round2(checkIn ? nightlyPrices(suite, checkIn, addDays(checkIn, nights)).reduce((t, n) => t + n.price, 0) : nights * suite.price)
+      : 0;
   const rules = guestRules(suite);
   const extraGuests = suite ? Math.max(Number(guests) - rules.included, 0) : 0;
   const extraGuestTotal = nights > 0 ? round2(nights * extraGuests * rules.extraPrice) : 0;

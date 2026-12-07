@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { addonPrice, formatINR, fullName, guestRules, nameParts, maxGuestsOf, priceStay, suiteOffer, taxNote } from "./content-helpers";
+import { addonPrice, formatINR, fullName, guestRules, nameParts, maxGuestsOf, priceStay, stayRate, suiteOffer, taxNote } from "./content-helpers";
 import { useContent } from "./ContentProvider";
 import { checkPayment, getSource, sendToBackend, useTakenSuites } from "./backend";
 import PinIcon from "./PinIcon";
@@ -124,6 +124,8 @@ export default function BookingForm() {
   // Base fee + add-ons + convenience fee + GST, calculated automatically
   const bill = priceStay(pricing, suite, nights, chosenAddons, form.guests, form.in);
   const total = bill.total;
+  // The chosen suite's nightly price for these dates — some dates have their own price
+  const rate = stayRate(suite, form.in, form.out);
 
   useEffect(() => {
     if (form.suite && (taken.has(form.suite) || tooMany(getSuite(form.suite)))) setForm((f) => ({ ...f, suite: "" }));
@@ -265,7 +267,7 @@ export default function BookingForm() {
 
   const summaries = [
     nights ? `${fmtShort(form.in)} → ${fmtShort(form.out)} · ${plural(nights, "night")} · ${plural(+form.guests, "guest")}` : "",
-    suite ? `${fullName(suite.name)} · ₹${formatINR(suite.price)}/night` : "",
+    suite ? `${fullName(suite.name)} · ₹${formatINR(rate.price)}/night${rate.varies ? " (avg)" : ""}` : "",
     chosenAddons.length ? chosenAddons.map((a) => a.title).join(", ") : "No add-ons",
     "",
   ];
@@ -504,7 +506,9 @@ export default function BookingForm() {
         const full = tooMany(s); // takes fewer guests than chosen
         const rules = guestRules(s);
         const stay = priceStay(pricing, s, nights, [], form.guests, form.in);
-        const offer = suiteOffer(s, form.in);
+        // This suite's nightly price for the dates chosen (the average when the dates differ)
+        const sr = stayRate(s, form.in, nights > 0 ? form.out : "");
+        const offer = suiteOffer(s, form.in, sr.price);
         const on = !soldOut && form.suite === s.id;
         return (
           <article
@@ -539,14 +543,20 @@ export default function BookingForm() {
                     {offer && (
                       <>
                         <span className="offer-badge">{offer.label ? `${offer.label} · ` : ""}{offer.text}</span>
-                        <s className="rp-was">₹{formatINR(s.price + extra * rules.extraPrice)}</s>
+                        <s className="rp-was">₹{formatINR(sr.price + extra * rules.extraPrice)}</s>
                       </>
                     )}
-                    <strong>₹{formatINR((offer ? offer.nightly : s.price) + extra * rules.extraPrice)}</strong>
-                    <small>per night{full ? "" : ` for ${plural(Number(form.guests), "guest")}`} {taxNote(pricing, s)}</small>
+                    {!offer && sr.price !== s.price && !sr.varies && <s className="rp-was">₹{formatINR(s.price + extra * rules.extraPrice)}</s>}
+                    <strong>₹{formatINR((offer ? offer.nightly : sr.price) + extra * rules.extraPrice)}</strong>
+                    <small>{sr.varies ? "avg per night" : "per night"}{full ? "" : ` for ${plural(Number(form.guests), "guest")}`} {taxNote(pricing, s)}</small>
+                    {sr.varies && (
+                      <small className="rp-guests rp-dates">
+                        Price varies by date: {sr.nights.map((n) => `${fmtShort(n.date)} ₹${formatINR(n.price)}`).join(" · ")}
+                      </small>
+                    )}
                     <small className="rp-guests">
                       {extra > 0 && rules.extraPrice > 0
-                        ? `₹${formatINR(s.price)} for ${plural(rules.included, "guest")} + ₹${formatINR(extra * rules.extraPrice)} extra guest${extra > 1 ? `s (${extra})` : ""} · max ${rules.max}`
+                        ? `₹${formatINR(sr.price)}${sr.varies ? " avg" : ""} for ${plural(rules.included, "guest")} + ₹${formatINR(extra * rules.extraPrice)} extra guest${extra > 1 ? `s (${extra})` : ""} · max ${rules.max}`
                         : `Up to ${plural(rules.included, "guest")}${rules.max > rules.included && rules.extraPrice > 0 ? ` · extra guest ₹${formatINR(rules.extraPrice)}/night` : ""} · max ${rules.max}`}
                     </small>
                   </>
@@ -743,7 +753,12 @@ export default function BookingForm() {
             <div className="dl-row"><dt>Guests</dt><dd>{form.guests}</dd></div>
             {suite && nights > 0 && (
               <div className="dl-row">
-                <dt>Base fee · ₹{formatINR(suite.price)} × {plural(nights, "night")}</dt>
+                <dt>
+                  {rate.varies ? `Base fee · ${plural(nights, "night")}` : `Base fee · ₹${formatINR(rate.price)} × ${plural(nights, "night")}`}
+                  {rate.varies && (
+                    <small className="dl-time">{rate.nights.map((n) => `${fmtShort(n.date)} ₹${formatINR(n.price)}`).join(" · ")}</small>
+                  )}
+                </dt>
                 <dd>₹{formatINR(bill.roomTotal)}</dd>
               </div>
             )}
