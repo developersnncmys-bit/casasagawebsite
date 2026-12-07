@@ -551,7 +551,7 @@ export default function BookingForm() {
                     <small>{sr.varies ? "avg per night" : "per night"}{full ? "" : ` for ${plural(Number(form.guests), "guest")}`} {taxNote(pricing, s)}</small>
                     {sr.varies && (
                       <small className="rp-guests rp-dates">
-                        Price varies by date: {sr.nights.map((n) => `${fmtShort(n.date)} ₹${formatINR(n.price)}`).join(" · ")}
+                        Price varies by date{sr.nights.length <= 5 ? `: ${sr.nights.map((n) => `${fmtShort(n.date)} ₹${formatINR(n.price)}`).join(" · ")}` : ""}
                       </small>
                     )}
                     <small className="rp-guests">

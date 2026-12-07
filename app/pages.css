@@ -230,7 +230,8 @@ button.link-line { background: none; border: 0; color: var(--ink); font-family: 
 /* step 2 — suites listed one below the other */
 .room-pick { display: grid; gap: 1.2rem; }
 .rp {
-  display: grid; grid-template-columns: 240px 1fr auto; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--card);
+  /* the price column has a set width, so long notes under the price wrap instead of squeezing the suite's name */
+  display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(190px, 250px); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--card);
   transition: border-color 0.4s, box-shadow 0.4s;
 }
 .rp.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -248,8 +249,9 @@ button.link-line { background: none; border: 0; color: var(--ink); font-family: 
 .rp-link { font-size: 0.68rem; }
 .rp-rate {
   display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 0.15rem;
-  padding: 1.3rem 1.4rem; border-left: 1px solid var(--line); min-width: 190px; text-align: right;
+  padding: 1.3rem 1.4rem; border-left: 1px solid var(--line); min-width: 0; text-align: right;
 }
+.rp-rate small { overflow-wrap: anywhere; }
 .rp-rate strong { font-family: var(--serif); font-weight: 500; font-size: 1.9rem; line-height: 1; color: var(--gold-2); }
 .rp-rate small { font-size: 0.78rem; color: var(--muted); }
 .rp-rate .rp-total { color: var(--ink); margin-top: 0.3rem; }
